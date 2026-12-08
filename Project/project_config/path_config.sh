@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # ============================================================
-# PATH CONFIG (APENAS SH)
-# Centraliza os caminhos do projeto e cria diretórios ausentes.
+# PATH CONFIG (SH ONLY)
+# Centralizes project paths and creates missing directories.
 # ============================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,7 +30,7 @@ fi
 export BASE_PROJECT
 export PROJECT_CONFIG="$BASE_PROJECT/project_config"
 
-# Arquivos de entrada e saídas por etapa do pipeline
+# Input files and outputs per pipeline stage
 export PROT_ARCHIVES="$BASE_PROJECT/prot_archives"
 export SIGNALP_ARCHIVES="$BASE_PROJECT/signalp_archives"
 export DEEPTMHMM_ARCHIVES="$BASE_PROJECT/deeptmhmm_archives"
@@ -39,10 +39,10 @@ export FOLDSEEK_ARCHIVES="$BASE_PROJECT/foldseek_archives"
 export RESULTS_DIR="$BASE_PROJECT/results"
 export LOG_DIR="$BASE_PROJECT/log"
 
-# Saídas do SignalP 6
+# SignalP 6 outputs
 export SIGNALP_OUTPUT="$SIGNALP_ARCHIVES/signalp6_output"
 
-# Recursos locais e bancos do Foldseek
+# Local resources and Foldseek databases
 export FOLDSEEK_PDB_DIR="$FOLDSEEK_ARCHIVES/pdb_db"
 export FOLDSEEK_PDB_DB="$FOLDSEEK_PDB_DIR/pdb"
 export FOLDSEEK_SWISSPROT_DIR="$FOLDSEEK_ARCHIVES/afdb_swissprot_db"
@@ -50,18 +50,18 @@ export FOLDSEEK_SWISSPROT_DB="$FOLDSEEK_SWISSPROT_DIR/afdb_swissprot"
 export PROSTT5_WEIGHTS="$FOLDSEEK_ARCHIVES/prostt5_weights/prostt5-f16.gguf"
 export FOLDSEEK_TMP_DIR="$FOLDSEEK_ARCHIVES/tmp"
 
-# Cache de anotação e lista padrão de proteínas (UniProt IDs)
+# Annotation cache and default protein list (UniProt IDs)
 export ANNOTATION_CACHE_FILE="$RESULTS_DIR/annotation_cache.json"
 export PROTEINS_LIST_FILE="$PROJECT_CONFIG/proteins_list.txt"
 
-criar_se_nao_existir() {
-  local dir_alvo="$1"
-  if [[ ! -d "$dir_alvo" ]]; then
-    mkdir -p "$dir_alvo"
+create_if_missing() {
+  local target_dir="$1"
+  if [[ ! -d "$target_dir" ]]; then
+    mkdir -p "$target_dir"
   fi
 }
 
-for dir_projeto in \
+for project_dir in \
   "$PROJECT_CONFIG" \
   "$PROT_ARCHIVES" \
   "$SIGNALP_ARCHIVES" \
@@ -75,5 +75,8 @@ for dir_projeto in \
   "$FOLDSEEK_SWISSPROT_DIR" \
   "$(dirname "$PROSTT5_WEIGHTS")" \
   "$FOLDSEEK_TMP_DIR"; do
-  criar_se_nao_existir "$dir_projeto"
+  create_if_missing "$project_dir"
 done
+```[cite: 5]
+
+Which script or `README` section would you like to work on next?
