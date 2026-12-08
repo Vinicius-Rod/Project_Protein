@@ -5,7 +5,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-resolver_project_root() {
+resolve_project_root() {
   local base_cand=""
   if [[ -n "${BASE_PROJECT:-}" ]]; then
     base_cand="$BASE_PROJECT"
@@ -22,23 +22,23 @@ resolver_project_root() {
   printf '%s\n' "$base_cand"
 }
 
-PROJECT_ROOT="$(resolver_project_root)"
+PROJECT_ROOT="$(resolve_project_root)"
 
-ARQUIVO_LISTA=""
-ALVOS_CLI=()
+LIST_FILE=""
+CLI_TARGETS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --arquivo)
-      ARQUIVO_LISTA="${2:-}"
+      LIST_FILE="${2:-}"
       shift 2
       ;;
     --arquivo=*)
-      ARQUIVO_LISTA="${1#*=}"
+      LIST_FILE="${1#*=}"
       shift
       ;;
     *)
-      ALVOS_CLI+=("$1")
+      CLI_TARGETS+=("$1")
       shift
       ;;
   esac
@@ -46,72 +46,72 @@ done
 
 INPUT_DIR="${PROT_ARCHIVES:-$PROJECT_ROOT/prot_archives}"
 OUTPUT_ROOT="${DEEPTMHMM_ARCHIVES:-$PROJECT_ROOT/deeptmhmm_archives}"
-LISTA_PADRAO="${PROTEINS_LIST_FILE:-$PROJECT_ROOT/project_config/proteins_list.txt}"
+DEFAULT_LIST="${PROTEINS_LIST_FILE:-$PROJECT_ROOT/project_config/proteins_list.txt}"
 
 [[ "$INPUT_DIR" != /* ]] && INPUT_DIR="$PROJECT_ROOT/$INPUT_DIR"
 [[ "$OUTPUT_ROOT" != /* ]] && OUTPUT_ROOT="$PROJECT_ROOT/$OUTPUT_ROOT"
-[[ "$LISTA_PADRAO" != /* ]] && LISTA_PADRAO="$PROJECT_ROOT/$LISTA_PADRAO"
+[[ "$DEFAULT_LIST" != /* ]] && DEFAULT_LIST="$PROJECT_ROOT/$DEFAULT_LIST"
 
-FILTRO_ATIVO=0
-ALVOS_FILTRO=()
+FILTER_ACTIVE=0
+FILTER_TARGETS=()
 
-if [[ -n "$ARQUIVO_LISTA" ]]; then
-  FILTRO_ATIVO=1
-  if [[ "$ARQUIVO_LISTA" != /* ]]; then
-    ARQUIVO_LISTA="$PROJECT_ROOT/$ARQUIVO_LISTA"
+if [[ -n "$LIST_FILE" ]]; then
+  FILTER_ACTIVE=1
+  if [[ "$LIST_FILE" != /* ]]; then
+    LIST_FILE="$PROJECT_ROOT/$LIST_FILE"
   fi
-  if [[ -f "$ARQUIVO_LISTA" ]]; then
-    mapfile -t ALVOS_FILTRO < <(
-      python3 - "$ARQUIVO_LISTA" << 'EOF'
+  if [[ -f "$LIST_FILE" ]]; then
+    mapfile -t FILTER_TARGETS < <(
+      python3 - "$LIST_FILE" << 'EOF'
 import re, sys
 from pathlib import Path
 
-texto = Path(sys.argv[1]).read_text(encoding="utf-8")
-vistos = set()
-for linha in texto.splitlines():
-    limpa = linha.split("#", 1)[0].strip()
-    if not limpa:
+text = Path(sys.argv[1]).read_text(encoding="utf-8")
+seen = set()
+for line in text.splitlines():
+    clean = line.split("#", 1)[0].strip()
+    if not clean:
         continue
-    for tok in re.split(r"[\s,;]+", limpa):
+    for tok in re.split(r"[\s,;]+", clean):
         t = tok.strip().upper()
-        if t and t not in vistos:
-            vistos.add(t)
+        if t and t not in seen:
+            seen.add(t)
             print(t)
 EOF
     )
   fi
-elif [[ ${#ALVOS_CLI[@]} -gt 0 ]]; then
-  FILTRO_ATIVO=1
-  mapfile -t ALVOS_FILTRO < <(
-    python3 - "${ALVOS_CLI[@]}" << 'EOF'
+elif [[ ${#CLI_TARGETS[@]} -gt 0 ]]; then
+  FILTER_ACTIVE=1
+  mapfile -t FILTER_TARGETS < <(
+    python3 - "${CLI_TARGETS[@]}" << 'EOF'
 import re, sys
 
-vistos = set()
+seen = set()
 for arg in sys.argv[1:]:
     for tok in re.split(r"[\s,;]+", arg.strip()):
         t = tok.strip().upper()
-        if t and t not in vistos:
-            vistos.add(t)
+        if t and t not in seen:
+            seen.add(t)
             print(t)
 EOF
   )
-elif [[ -f "$LISTA_PADRAO" ]]; then
-  FILTRO_ATIVO=1
-  mapfile -t ALVOS_FILTRO < <(
-    python3 - "$LISTA_PADRAO" << 'EOF'
+elif [[ -f "$DEFAULT_LIST" ]]; then
+  FILTER_ACTIVE=1
+  mapfile -t FILTER_TARGETS < <(
+    python3 - "$DEFAULT_LIST" << 'EOF'
 import re, sys
 from pathlib import Path
 
-texto = Path(sys.argv[1]).read_text(encoding="utf-8")
-vistos = set()
-for linha in texto.splitlines():
-    limpa = linha.split("#", 1)[0].strip()
-    if not limpa:
+text = Path(sys.argv[1]).read_text(encoding="utf-8")
+seen = set()
+for line in text.splitlines():
+    clean = line.split("#", 1)[0].strip()
+    if not clean:
         continue
-    for tok in re.split(r"[\s,;]+", limpa):
+    for tok in re.split(r"[\s,;]+", clean):
         t = tok.strip().upper()
-        if t and t not in vistos:
-            vistos.add(t)
+        if t and t not in seen:
+            seen.add(t)
             print(t)
 EOF
   )
@@ -120,30 +120,30 @@ fi
 mkdir -p "$OUTPUT_ROOT"
 
 shopt -s nullglob
-candidatos_fasta=("$INPUT_DIR"/*.fasta "$INPUT_DIR"/*/*.fasta)
+fasta_candidates=("$INPUT_DIR"/*.fasta "$INPUT_DIR"/*/*.fasta)
 fasta_files=()
 
-if [[ "$FILTRO_ATIVO" -eq 1 && ${#ALVOS_FILTRO[@]} -gt 0 ]]; then
-  for fasta_path in "${candidatos_fasta[@]}"; do
-    base_sem_ext="$(basename "${fasta_path%.fasta}")"
-    base_upper="${base_sem_ext^^}"
-    for alvo in "${ALVOS_FILTRO[@]}"; do
-      if [[ "$base_upper" == "$alvo" || "$base_upper" == *"_${alvo}" || "$base_upper" == "${alvo}_"* ]]; then
+if [[ "$FILTER_ACTIVE" -eq 1 && ${#FILTER_TARGETS[@]} -gt 0 ]]; then
+  for fasta_path in "${fasta_candidates[@]}"; do
+    base_no_ext="$(basename "${fasta_path%.fasta}")"
+    base_upper="${base_no_ext^^}"
+    for target in "${FILTER_TARGETS[@]}"; do
+      if [[ "$base_upper" == "$target" || "$base_upper" == *"_${target}" || "$base_upper" == "${target}_"* ]]; then
         fasta_files+=("$fasta_path")
         break
       fi
     done
   done
 else
-  fasta_files=("${candidatos_fasta[@]}")
+  fasta_files=("${fasta_candidates[@]}")
 fi
 
 if [[ ${#fasta_files[@]} -eq 0 ]]; then
-  if [[ "$FILTRO_ATIVO" -eq 1 ]]; then
-    echo "Nenhum arquivo .fasta correspondente aos alvos (${ALVOS_FILTRO[*]:-nenhum}) encontrado em: $INPUT_DIR" >&2
+  if [[ "$FILTER_ACTIVE" -eq 1 ]]; then
+    echo "No .fasta file matching targets (${FILTER_TARGETS[*]:-none}) found in: $INPUT_DIR" >&2
     exit 1
   else
-    echo "Nenhum arquivo .fasta encontrado em: $INPUT_DIR"
+    echo "No .fasta file found in: $INPUT_DIR"
     exit 0
   fi
 fi
@@ -154,7 +154,7 @@ for fasta_path in "${fasta_files[@]}"; do
   sample_out_dir="$OUTPUT_ROOT/$sample_name"
 
   mkdir -p "$sample_out_dir"
-  echo "Processando: $filename -> $sample_out_dir"
+  echo "Processing: $filename -> $sample_out_dir"
 
   dtm2 "$fasta_path" "$sample_out_dir"
 
@@ -162,11 +162,11 @@ for fasta_path in "${fasta_files[@]}"; do
     [ -e "$out_file" ] || continue
     out_name="$(basename "$out_file")"
 
-    # Evita renomear duas vezes caso o arquivo já tenha o prefixo
+    # Avoid renaming twice if the file already has the sample prefix
     if [[ "$out_name" != "${sample_name}_"* ]]; then
       mv "$out_file" "$sample_out_dir/${sample_name}_${out_name}"
     fi
   done
 done
 
-echo "Concluído."
+echo "Done."
