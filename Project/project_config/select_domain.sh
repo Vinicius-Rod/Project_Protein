@@ -1,18 +1,17 @@
-
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
 # ============================================================
 # SELECT DOMAIN
-# Recorte de regioes extracelulares com PyMOL
-# Resultados preservados para utilizacao pelo Foldseek.
+# Crop extracellular regions with PyMOL
+# Outputs preserved for use by Foldseek.
 # ============================================================
 
 export PYTHONDONTWRITEBYTECODE=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-resolver_project_root() {
+resolve_project_root() {
   local base_cand=""
 
   if [ -n "${BASE_PROJECT:-}" ]; then
@@ -32,7 +31,7 @@ resolver_project_root() {
   printf '%s\n' "$base_cand"
 }
 
-PROJECT_ROOT="$(resolver_project_root)"
+PROJECT_ROOT="$(resolve_project_root)"
 
 OUTPUT_DIR="${SELECT_DOMAIN_DIR:-$PROJECT_ROOT/select_domain}"
 
@@ -52,7 +51,7 @@ export PROTEINS_LIST_FILE="${PROTEINS_LIST_FILE:-$PROJECT_CONFIG/proteins_list.t
 export SELECT_DOMAIN_TOLERANCIA="${SELECT_DOMAIN_TOLERANCIA:-2}"
 
 # ============================================================
-# LOCALIZAR PYMOL
+# LOCATE PYMOL
 # ============================================================
 
 PYMOL_BIN="${PYMOL_BIN:-}"
@@ -75,14 +74,14 @@ if [ -z "$PYMOL_BIN" ]; then
 fi
 
 if [ -z "$PYMOL_BIN" ] || [ ! -x "$PYMOL_BIN" ]; then
-  echo "[ERRO] PyMOL nao encontrado." >&2
+  echo "[ERROR] PyMOL not found." >&2
   exit 1
 fi
 
 export PATH="$(dirname "$PYMOL_BIN"):$PATH"
 
 # ============================================================
-# ARGUMENTOS
+# ARGUMENTS
 # ============================================================
 
 SELECT_DOMAIN_ARGS=""
@@ -94,7 +93,7 @@ fi
 export SELECT_DOMAIN_ARGS
 
 # ============================================================
-# CRIAR DIRETORIO DE SAIDA
+# CREATE OUTPUT DIRECTORY
 # ============================================================
 
 mkdir -p "$OUTPUT_DIR"
@@ -103,15 +102,15 @@ echo
 echo "============================================================"
 echo "                 SELECT DOMAIN"
 echo "============================================================"
-echo "[INFO] Projeto: $PROJECT_ROOT"
-echo "[INFO] Configuracao: ambiente / path_config.sh"
+echo "[INFO] Project: $PROJECT_ROOT"
+echo "[INFO] Config: environment / path_config.sh"
 echo "[INFO] PyMOL: $PYMOL_BIN"
-echo "[INFO] Tolerancia: $SELECT_DOMAIN_TOLERANCIA"
+echo "[INFO] Tolerance: $SELECT_DOMAIN_TOLERANCIA"
 echo "============================================================"
 echo
 
 # ============================================================
-# ARQUIVOS TEMPORARIOS
+# TEMPORARY FILES
 # ============================================================
 
 TMP_RUN="$(mktemp "${TMPDIR:-/tmp}/select_domain_XXXXXX.py")"
@@ -120,28 +119,28 @@ STATUS_FILE="$(mktemp "${TMPDIR:-/tmp}/select_domain_status_XXXXXX")"
 echo "1" > "$STATUS_FILE"
 
 # ============================================================
-# LIMPEZA AUTOMATICA
-# Preserva OUTPUT_DIR para o Foldseek.
+# AUTOMATIC CLEANUP
+# Preserves OUTPUT_DIR for Foldseek.
 # ============================================================
 
-limpar_temporarios() {
+cleanup_temp() {
   echo
-  echo "[INFO] Removendo arquivos temporarios..."
+  echo "[INFO] Removing temporary files..."
 
   rm -f -- "$TMP_RUN" "$STATUS_FILE"
 
-  # Remove caches Python nos locais indicados.
+  # Remove Python caches in the specified locations.
   rm -rf -- "$SCRIPT_DIR/__pycache__"
   rm -rf -- "$PROJECT_ROOT/__pycache__"
 
-  echo "[INFO] Arquivos temporarios removidos."
-  echo "[INFO] Resultados preservados em: $OUTPUT_DIR"
+  echo "[INFO] Temporary files removed."
+  echo "[INFO] Outputs preserved in: $OUTPUT_DIR"
 }
 
-trap 'limpar_temporarios' EXIT
+trap 'cleanup_temp' EXIT
 
 # ============================================================
-# SCRIPT PYTHON / PYMOL
+# PYTHON / PYMOL SCRIPT
 # ============================================================
 
 cat << 'PYTHON' > "$TMP_RUN"
@@ -162,54 +161,54 @@ prot_dir = Path(os.environ["PROT_ARCHIVES"]).resolve()
 sp_dir = Path(os.environ["SIGNALP_OUTPUT"]).resolve()
 dtm_dir = Path(os.environ["DEEPTMHMM_ARCHIVES"]).resolve()
 out_dir = Path(os.environ["SELECT_DOMAIN_DIR"]).resolve()
-lista_padrao = Path(os.environ["PROTEINS_LIST_FILE"]).resolve()
-tolerancia = int(os.environ.get("SELECT_DOMAIN_TOLERANCIA", "2"))
+default_list = Path(os.environ["PROTEINS_LIST_FILE"]).resolve()
+tolerance = int(os.environ.get("SELECT_DOMAIN_TOLERANCIA", "2"))
 status_file = Path(os.environ["SELECT_DOMAIN_STATUS_FILE"])
 
 
-def parse_tokens(texto: str) -> list[str]:
+def parse_tokens(text: str) -> list[str]:
     tokens = []
-    vistos = set()
+    seen = set()
 
-    for linha in texto.splitlines():
-        limpa = linha.split("#", 1)[0].strip()
+    for line in text.splitlines():
+        clean = line.split("#", 1)[0].strip()
 
-        if not limpa:
+        if not clean:
             continue
 
-        for tok in re.split(r"[\s,;]+", limpa):
+        for tok in re.split(r"[\s,;]+", clean):
             t = tok.strip().upper()
 
-            if t and t not in vistos:
-                vistos.add(t)
+            if t and t not in seen:
+                seen.add(t)
                 tokens.append(t)
 
     return tokens
 
 
-def resolver_filtros() -> tuple[bool, list[str]]:
+def resolve_filters() -> tuple[bool, list[str]]:
     raw_args = os.environ.get("SELECT_DOMAIN_ARGS", "")
-    itens = [ln.strip() for ln in raw_args.splitlines() if ln.strip()]
+    items = [ln.strip() for ln in raw_args.splitlines() if ln.strip()]
 
-    arquivo_lista = ""
-    posicionais = []
+    list_file = ""
+    positional = []
     i = 0
 
-    while i < len(itens):
-        if itens[i] == "--arquivo" and i + 1 < len(itens):
-            arquivo_lista = itens[i + 1]
+    while i < len(items):
+        if items[i] == "--arquivo" and i + 1 < len(items):
+            list_file = items[i + 1]
             i += 2
 
-        elif itens[i].startswith("--arquivo="):
-            arquivo_lista = itens[i].split("=", 1)[1]
+        elif items[i].startswith("--arquivo="):
+            list_file = items[i].split("=", 1)[1]
             i += 1
 
         else:
-            posicionais.append(itens[i])
+            positional.append(items[i])
             i += 1
 
-    if arquivo_lista:
-        p = Path(arquivo_lista).expanduser()
+    if list_file:
+        p = Path(list_file).expanduser()
 
         if not p.is_absolute():
             p = (project_root / p).resolve()
@@ -218,42 +217,42 @@ def resolver_filtros() -> tuple[bool, list[str]]:
             p.read_text(encoding="utf-8")
         ) if p.is_file() else []
 
-    if posicionais:
-        return True, parse_tokens("\n".join(posicionais))
+    if positional:
+        return True, parse_tokens("\n".join(positional))
 
-    if lista_padrao.is_file():
+    if default_list.is_file():
         return True, parse_tokens(
-            lista_padrao.read_text(encoding="utf-8")
+            default_list.read_text(encoding="utf-8")
         )
 
     return False, []
 
 
-def bate_alvo(nome_pasta: str, filtros: list[str]) -> bool:
-    up = nome_pasta.upper()
+def matches_target(folder_name: str, filters: list[str]) -> bool:
+    up = folder_name.upper()
 
     return any(
         up == f or
         up.startswith(f + "_") or
         up.endswith("_" + f)
-        for f in filtros
+        for f in filters
     )
 
 
-def achar_arquivo(pasta: Path, padroes: list[str]) -> Path | None:
-    if not pasta.is_dir():
+def find_file(folder: Path, patterns: list[str]) -> Path | None:
+    if not folder.is_dir():
         return None
 
-    for pat in padroes:
-        achados = sorted(pasta.glob(pat))
+    for pat in patterns:
+        matches = sorted(folder.glob(pat))
 
-        if achados:
-            return achados[0]
+        if matches:
+            return matches[0]
 
     return None
 
 
-def ler_signalp(arq: Path | None) -> dict:
+def read_signalp(file_path: Path | None) -> dict:
     res = {
         "prediction": None,
         "cs_left": None,
@@ -261,25 +260,25 @@ def ler_signalp(arq: Path | None) -> dict:
         "mature_start": None
     }
 
-    if not arq or not arq.is_file():
+    if not file_path or not file_path.is_file():
         return res
 
-    for linha in arq.read_text(
+    for line in file_path.read_text(
         encoding="utf-8",
         errors="ignore"
     ).splitlines():
 
-        if not linha.strip() or linha.startswith("#"):
+        if not line.strip() or line.startswith("#"):
             continue
 
-        cols = linha.split("\t")
+        cols = line.split("\t")
 
         if len(cols) >= 2:
             res["prediction"] = cols[1].strip()
 
         m = re.search(
             r"CS pos:\s*(\d+)\s*-\s*(\d+)",
-            linha
+            line
         )
 
         if m:
@@ -292,21 +291,21 @@ def ler_signalp(arq: Path | None) -> dict:
     return res
 
 
-def ler_deeptmhmm(arq: Path | None) -> dict:
+def read_deeptmhmm(file_path: Path | None) -> dict:
     res = {
         "signal": None,
         "extracellular": []
     }
 
-    if not arq or not arq.is_file():
+    if not file_path or not file_path.is_file():
         return res
 
-    for linha in arq.read_text(
+    for line in file_path.read_text(
         encoding="utf-8",
         errors="ignore"
     ).splitlines():
 
-        s = linha.strip()
+        s = line.strip()
 
         if not s or s.startswith("#") or s.startswith("//"):
             continue
@@ -327,23 +326,23 @@ def ler_deeptmhmm(arq: Path | None) -> dict:
     return res
 
 
-def calcular_intervalo(sp: dict, dtm: dict):
-    avisos = []
+def compute_interval(sp: dict, dtm: dict):
+    warnings = []
 
     ec_list = dtm.get("extracellular") or []
 
     if not ec_list:
-        avisos.append(
-            "Nenhuma regiao Extracellular encontrada no TMRs.gff3."
+        warnings.append(
+            "No Extracellular region found in TMRs.gff3."
         )
-        return None, None, avisos
+        return None, None, warnings
 
-    ec_ini, ec_fim = max(
+    ec_start, ec_end = max(
         ec_list,
         key=lambda r: r[1] - r[0]
     )
 
-    ini, fim = ec_ini, ec_fim
+    start, end = ec_start, ec_end
 
     if (
         (sp.get("prediction") or "").upper() == "SP"
@@ -355,46 +354,46 @@ def calcular_intervalo(sp: dict, dtm: dict):
         if dtm.get("signal") is not None:
             dtm_mat = int(dtm["signal"][1]) + 1
 
-            if abs(sp_mat - dtm_mat) > tolerancia:
-                avisos.append(
-                    f"Divergencia SignalP ({sp_mat}) "
-                    f"vs DeepTMHMM ({dtm_mat})."
+            if abs(sp_mat - dtm_mat) > tolerance:
+                warnings.append(
+                    f"Divergence between SignalP ({sp_mat}) "
+                    f"and DeepTMHMM ({dtm_mat})."
                 )
 
-        ini = max(ec_ini, sp_mat)
+        start = max(ec_start, sp_mat)
 
-    if ini > fim:
-        avisos.append(
-            f"Intervalo invalido ({ini}-{fim})."
+    if start > end:
+        warnings.append(
+            f"Invalid interval ({start}-{end})."
         )
-        return None, None, avisos
+        return None, None, warnings
 
-    return ini, fim, avisos
+    return start, end, warnings
 
 
-def recortar_pdb(
+def crop_pdb(
     pdb_in: Path,
     pdb_out: Path,
-    ini: int,
-    fim: int
+    start: int,
+    end: int
 ) -> int:
 
-    obj = f"recorte_{ini}_{fim}"
+    obj = f"crop_{start}_{end}"
 
     pdb_out.parent.mkdir(parents=True, exist_ok=True)
 
     cmd.reinitialize()
-    cmd.load(str(pdb_in), "modelo_af")
+    cmd.load(str(pdb_in), "model_af")
 
     cmd.create(
         obj,
-        f"modelo_af and resi {ini}-{fim}"
+        f"model_af and resi {start}-{end}"
     )
 
-    cmd.delete("modelo_af")
+    cmd.delete("model_af")
 
     cmd.remove(
-        f"{obj} and not resi {ini}-{fim}"
+        f"{obj} and not resi {start}-{end}"
     )
 
     cmd.show("cartoon", obj)
@@ -420,8 +419,8 @@ def recortar_pdb(
 
 try:
 
-    amostras_todas = []
-    vistas = set()
+    all_samples = []
+    seen = set()
 
     for base in (prot_dir, dtm_dir, sp_dir):
 
@@ -429,104 +428,104 @@ try:
 
             for sub in sorted(base.iterdir()):
 
-                if sub.is_dir() and sub.name not in vistas:
-                    vistas.add(sub.name)
-                    amostras_todas.append(sub.name)
+                if sub.is_dir() and sub.name not in seen:
+                    seen.add(sub.name)
+                    all_samples.append(sub.name)
 
-    filtro_ativo, filtros = resolver_filtros()
+    filter_active, filters = resolve_filters()
 
-    amostras = (
+    samples = (
         [
-            a for a in amostras_todas
-            if bate_alvo(a, filtros)
+            s for s in all_samples
+            if matches_target(s, filters)
         ]
-        if filtro_ativo and filtros
-        else amostras_todas
+        if filter_active and filters
+        else all_samples
     )
 
     print(
-        f"[INFO] Amostras detectadas: {amostras}",
+        f"[INFO] Detected samples: {samples}",
         flush=True
     )
 
-    for amostra in amostras:
+    for sample in samples:
 
-        pdb_in = achar_arquivo(
-            prot_dir / amostra,
-            [f"{amostra}.pdb", "*.pdb"]
+        pdb_in = find_file(
+            prot_dir / sample,
+            [f"{sample}.pdb", "*.pdb"]
         )
 
-        sp_txt = achar_arquivo(
-            sp_dir / amostra,
+        sp_txt = find_file(
+            sp_dir / sample,
             ["*prediction_results.txt", "*.txt"]
         )
 
-        dtm_gff = achar_arquivo(
-            dtm_dir / amostra,
+        dtm_gff = find_file(
+            dtm_dir / sample,
             ["*TMRs.gff3", "*.gff3"]
         )
 
-        sp = ler_signalp(sp_txt)
-        dtm = ler_deeptmhmm(dtm_gff)
+        sp = read_signalp(sp_txt)
+        dtm = read_deeptmhmm(dtm_gff)
 
-        ini, fim, avisos = calcular_intervalo(sp, dtm)
+        start, end, warnings = compute_interval(sp, dtm)
 
-        print(f"\n=== {amostra} ===", flush=True)
+        print(f"\n=== {sample} ===", flush=True)
 
-        for av in avisos:
-            print(f"  [AVISO] {av}", flush=True)
+        for warn in warnings:
+            print(f"  [WARNING] {warn}", flush=True)
 
         if (
-            ini is None
-            or fim is None
+            start is None
+            or end is None
             or not pdb_in
             or not pdb_in.is_file()
         ):
 
             print(
-                f"  [PULADO] Dados incompletos para {amostra}.",
+                f"  [SKIPPED] Incomplete data for {sample}.",
                 flush=True
             )
 
             continue
 
-        pasta_out = out_dir / amostra
+        sample_out_dir = out_dir / sample
 
         pdb_out = (
-            pasta_out /
-            f"{amostra}_extracellular_{ini}-{fim}.pdb"
+            sample_out_dir /
+            f"{sample}_extracellular_{start}-{end}.pdb"
         )
 
-        n_res = recortar_pdb(
+        n_res = crop_pdb(
             pdb_in,
             pdb_out,
-            ini,
-            fim
+            start,
+            end
         )
 
         print(
-            f"  Intervalo extracelular recortado: "
-            f"{ini}-{fim} ({n_res} residuos CA)",
+            f"  Cropped extracellular interval: "
+            f"{start}-{end} ({n_res} CA residues)",
             flush=True
         )
 
         info = {
-            "amostra": amostra,
+            "amostra": sample,
             "pdb_entrada": str(pdb_in),
             "intervalo_extracelular": {
-                "inicio": ini,
-                "fim": fim
+                "inicio": start,
+                "fim": end
             },
             "signalp": sp,
             "deeptmhmm": dtm,
-            "avisos": avisos,
+            "avisos": warnings,
             "pdb_saida": str(pdb_out),
             "residuos_pdb": n_res
         }
 
         (
-            pasta_out /
-            f"{amostra}_extracellular_info.json"
+            sample_out_dir /
+            f"{sample}_extracellular_info.json"
         ).write_text(
             json.dumps(
                 info,
@@ -547,7 +546,7 @@ except BaseException:
 PYTHON
 
 # ============================================================
-# EXECUTAR PYMOL
+# RUN PYMOL
 # ============================================================
 
 export SELECT_DOMAIN_STATUS_FILE="$STATUS_FILE"
@@ -557,11 +556,11 @@ export SELECT_DOMAIN_STATUS_FILE="$STATUS_FILE"
 STATUS="$(cat "$STATUS_FILE" 2>/dev/null || echo "1")"
 
 if [ "$STATUS" -eq 0 ]; then
-  echo "[SUCESSO] Recorte de dominio finalizado."
-  echo "[INFO] PDBs disponiveis para a etapa Foldseek."
+  echo "[SUCCESS] Domain cropping completed."
+  echo "[INFO] PDBs ready for the Foldseek stage."
 else
-  echo "[ERRO] Recorte de dominio falhou."
+  echo "[ERROR] Domain cropping failed."
 fi
 
 exit "$STATUS"
-
+Do you want to translate `signalp_run.sh` next, or move on to another section of `README.md` (such as usage examples)?
