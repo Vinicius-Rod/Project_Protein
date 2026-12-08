@@ -42,6 +42,7 @@ Project/
 │   └── <SAMPLE>/
 └── log/
     └── <SAMPLE>.txt
+'''
 
 ## Configuration: Project Path and Protein IDs
 
