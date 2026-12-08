@@ -563,4 +563,3 @@ else
 fi
 
 exit "$STATUS"
-Do you want to translate `signalp_run.sh` next, or move on to another section of `README.md` (such as usage examples)?
