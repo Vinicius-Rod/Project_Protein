@@ -48,7 +48,7 @@ Project/
 
 ### Editing `path_config.sh` to Set the Project Path
 
-Edit `project_config/path_config.sh` (specifically `DEFAULT_BASE_PROJECT`, or pass the path directly when sourcing/running) to define the root `Project` directory and automatically create the expected pipeline subdirectories (`prot_archives`, `signalp_archives`, `deeptmhmm_archives`, `select_domain`, `foldseek_archives`, `results`, `log`, and local database/weight folders)[cite: 5]. You can also override individual paths at runtime via environment variables (`BASE_PROJECT`, `PROT_ARCHIVES`, `SIGNALP_OUTPUT`, `DEEPTMHMM_ARCHIVES`, `SELECT_DOMAIN_DIR`, `FOLDSEEK_ARCHIVES`, `FOLDSEEK_SWISSPROT_DB`, `FOLDSEEK_PDB_DB`, `RESULTS_DIR`, `LOG_DIR`, and `PROTEINS_LIST_FILE`)
+Edit `project_config/path_config.sh` (specifically `DEFAULT_BASE_PROJECT`, or pass the path directly when sourcing/running) to define the root `Project` directory and automatically create the expected pipeline subdirectories (`prot_archives`, `signalp_archives`, `deeptmhmm_archives`, `select_domain`, `foldseek_archives`, `results`, `log`, and local database/weight folders). You can also override individual paths at runtime via environment variables (`BASE_PROJECT`, `PROT_ARCHIVES`, `SIGNALP_OUTPUT`, `DEEPTMHMM_ARCHIVES`, `SELECT_DOMAIN_DIR`, `FOLDSEEK_ARCHIVES`, `FOLDSEEK_SWISSPROT_DB`, `FOLDSEEK_PDB_DB`, `RESULTS_DIR`, `LOG_DIR`, and `PROTEINS_LIST_FILE`)
 
 ### How the Protein IDs `.txt` File Works
 
@@ -60,16 +60,16 @@ By default, the scripts read target protein IDs from `project_config/proteins_li
 ## Pipeline Scripts (Execution Order)
 
 ### 1. `project_config/path_config.sh`
-Centralizes project paths and creates required directories (`prot_archives`, `signalp_archives`, `deeptmhmm_archives`, `select_domain`, `foldseek_archives`, `results`, `log`, and local database/weight folders)[cite: 5]. It resolves the project root from a passed argument, `BASE_PROJECT`, a default path, or the directory layout, and exports environment variables used across the pipeline.
+Centralizes project paths and creates required directories (`prot_archives`, `signalp_archives`, `deeptmhmm_archives`, `select_domain`, `foldseek_archives`, `results`, `log`, and local database/weight folders). It resolves the project root from a passed argument, `BASE_PROJECT`, a default path, or the directory layout, and exports environment variables used across the pipeline.
 
 ### 2. `project_config/download_pdb-fasta.py`
 Downloads AlphaFold PDB structures and UniProt FASTA sequences for target UniProt IDs (from CLI arguments, `--arquivo`, `proteins_list.txt`, or `Q9BRK3` by default). It queries UniProt to resolve gene symbols/prefixes and saves `<PREFIX>.pdb` and `<PREFIX>.fasta` inside `prot_archives/<PREFIX>/`.
 
 ### 3. `project_config/signalp_run.sh`
-Runs SignalP 6.0 (`signalp6 --organism other --format txt --mode fast`) on matching `.fasta` files from `prot_archives` (filtered by CLI targets, `--arquivo`, or `proteins_list.txt` when applicable)[cite: 1]. Outputs are written to a temporary folder and moved into `signalp_archives/signalp6_output/<SAMPLE>/` prefixed with `<SAMPLE>_`.
+Runs SignalP 6.0 (`signalp6 --organism other --format txt --mode fast`) on matching `.fasta` files from `prot_archives` (filtered by CLI targets, `--arquivo`, or `proteins_list.txt` when applicable). Outputs are written to a temporary folder and moved into `signalp_archives/signalp6_output/<SAMPLE>/` prefixed with `<SAMPLE>_`.
 
 ### 4. `project_config/dtm2_batch.sh`
-Runs DeepTMHMM (`dtm2`) in batch mode on matching `.fasta` files from `prot_archives` (filtered by CLI targets, `--arquivo`, or `proteins_list.txt` when applicable)[cite: 4]. Results are saved under `deeptmhmm_archives/<SAMPLE>/` with filenames prefixed by `<SAMPLE>_`.
+Runs DeepTMHMM (`dtm2`) in batch mode on matching `.fasta` files from `prot_archives` (filtered by CLI targets, `--arquivo`, or `proteins_list.txt` when applicable). Results are saved under `deeptmhmm_archives/<SAMPLE>/` with filenames prefixed by `<SAMPLE>_`.
 
 ### 5. `project_config/select_domain.sh`
 Combines SignalP 6.0 predictions (`*prediction_results.txt`) and DeepTMHMM topology (`*TMRs.gff3`) with input PDB structures to determine the extracellular residue range and crop it with PyMOL (`pymol -cq`). It writes `<SAMPLE>_extracellular_<start>-<end>.pdb` and `<SAMPLE>_extracellular_info.json` to `select_domain/<SAMPLE>/`.
@@ -81,8 +81,8 @@ Runs structural similarity searches (`foldseek easy-search`) using each sample's
 Reads `<SAMPLE>_foldseek_swissprot.tsv` files from `foldseek_archives`, extracts UniProt accessions, fetches gene symbol, protein name, and organism metadata from the UniProt REST API (cached in `results/annotation_cache.json`), and writes annotated TSV files (filtering for *Homo sapiens* by default unless `--keep-all-species` is passed) to `results/<SAMPLE>/`.
 
 ### 8. `project_config/run_pipeline.sh`
-Orchestrates stages 1 through 6 (`download_pdb-fasta.py`, `signalp_run.sh`, `dtm2_batch.sh`, `select_domain.sh`, `run_foldseek.sh`, and `annotate_all_swissprot.py`), forwarding CLI arguments (`$@`) to each step[cite: 8]. After execution, it compiles per-sample summary logs in `log/<SAMPLE>.txt` listing created files and topology/extracellular interval details
-- **Normalization and deduplication**: IDs are trimmed, converted to uppercase, and deduplicated while preserving order[cite: 2, 3, 4, 7, 9].
+Orchestrates stages 1 through 6 (`download_pdb-fasta.py`, `signalp_run.sh`, `dtm2_batch.sh`, `select_domain.sh`, `run_foldseek.sh`, and `annotate_all_swissprot.py`), forwarding CLI arguments (`$@`) to each step. After execution, it compiles per-sample summary logs in `log/<SAMPLE>.txt` listing created files and topology/extracellular interval details
+- **Normalization and deduplication**: IDs are trimmed, converted to uppercase, and deduplicated while preserving order.
 - **How scripts use the list**:
   - `download_pdb-fasta.py` uses the UniProt IDs to fetch PDB structures and FASTA sequences and organizes outputs under `<GENE_SYMBOL>_<UNIPROT_ID>/` (falling back to `Q9BRK3` if the default list file is missing or empty)
   - Downstream stages (`signalp_run.sh`, `dtm2_batch.sh`, `select_domain.sh`, `run_foldseek.sh`, and `annotate_all_swissprot.py`) match each token against folder/file names (exact match or prefix/suffix with `_`, case-insensitive) to filter which samples are processed
