@@ -47,7 +47,7 @@ def load_path_config() -> dict[str, Path]:
     return {
         "ARCHIVES_DIR": _env_path("FOLDSEEK_ARCHIVES", PROJECT_ROOT / "foldseek_archives"),
         "RESULTS_DIR": _env_path("RESULTS_DIR", PROJECT_ROOT / "results"),
-        "LISTA_PADRAO": _env_path("PROTEINS_LIST_FILE", PROJECT_ROOT / "project_config" / "proteins_list.txt"),
+        "DEFAULT_LIST": _env_path("PROTEINS_LIST_FILE", PROJECT_ROOT / "project_config" / "proteins_list.txt"),
     }
 
 
@@ -203,23 +203,23 @@ def matches_target(protein_id: str, targets: list[str]) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Anota TSVs do Foldseek Swiss-Prot e salva em results/<PROTEINA>/."
+        description="Annotate Foldseek Swiss-Prot TSV files and save outputs under results/<PROTEIN>/."
     )
     parser.add_argument(
-        "proteinas",
+        "proteins",
         nargs="*",
-        help="Alvos/IDs/siglas opcionais para filtrar os TSVs a anotar.",
+        help="Optional target names, IDs, or gene symbols to filter which TSVs to annotate.",
     )
     parser.add_argument(
         "--arquivo",
         type=str,
         default=None,
-        help="Caminho de um arquivo .txt com alvos (opcional).",
+        help="Path to a .txt file containing target IDs (optional).",
     )
     parser.add_argument(
         "--keep-all-species",
         action="store_true",
-        help="Mantém todas as espécies em vez de filtrar apenas Homo sapiens.",
+        help="Keep all species instead of filtering for Homo sapiens only.",
     )
     args = parser.parse_args()
     only_human = not args.keep_all_species
@@ -227,18 +227,18 @@ def main() -> None:
     paths = load_path_config()
     archives_dir = paths["ARCHIVES_DIR"]
     results_dir = paths["RESULTS_DIR"]
-    lista_padrao = paths["LISTA_PADRAO"]
+    default_list = paths["DEFAULT_LIST"]
     cache_path = results_dir / "annotation_cache.json"
 
     if not archives_dir.is_dir():
-        print(f"[ERRO] Diretório de arquivos não encontrado: {archives_dir}", file=sys.stderr)
+        print(f"[ERROR] Archives directory not found: {archives_dir}", file=sys.stderr)
         sys.exit(1)
 
     results_dir.mkdir(parents=True, exist_ok=True)
     all_tsv_files = sorted(archives_dir.glob("*/*_foldseek_swissprot.tsv"))
 
     if not all_tsv_files:
-        print(f"[AVISO] Nenhum *_foldseek_swissprot.tsv encontrado em {archives_dir}")
+        print(f"[WARNING] No *_foldseek_swissprot.tsv files found in {archives_dir}")
         sys.exit(0)
 
     filter_active = False
@@ -249,12 +249,12 @@ def main() -> None:
         arquivo_path = resolve_input_path(args.arquivo)
         if arquivo_path.is_file():
             targets = parse_targets_from_text(arquivo_path.read_text(encoding="utf-8"))
-    elif args.proteinas:
+    elif args.proteins:
         filter_active = True
-        targets = parse_targets_from_cli(args.proteinas)
-    elif lista_padrao.is_file():
+        targets = parse_targets_from_cli(args.proteins)
+    elif default_list.is_file():
         filter_active = True
-        targets = parse_targets_from_text(lista_padrao.read_text(encoding="utf-8"))
+        targets = parse_targets_from_text(default_list.read_text(encoding="utf-8"))
 
     if filter_active and targets:
         tsv_files = [
@@ -267,11 +267,11 @@ def main() -> None:
     if not tsv_files:
         if filter_active and targets:
             print(
-                f"[AVISO] Nenhum *_foldseek_swissprot.tsv correspondente aos alvos "
-                f"({', '.join(targets)}) encontrado em {archives_dir}"
+                f"[WARNING] No *_foldseek_swissprot.tsv matching targets "
+                f"({', '.join(targets)}) found in {archives_dir}"
             )
         else:
-            print(f"[AVISO] Nenhum *_foldseek_swissprot.tsv encontrado em {archives_dir}")
+            print(f"[WARNING] No *_foldseek_swissprot.tsv files found in {archives_dir}")
         sys.exit(0)
 
     cache = {}
@@ -287,7 +287,7 @@ def main() -> None:
         protein_id = extract_protein_folder(in_tsv, archives_dir)
         out_tsv = results_dir / protein_id / f"{protein_id}_foldseek_swissprot_{suffix}"
         kept, total = annotate_tsv(in_tsv, out_tsv, cache, only_human=only_human)
-        print(f"[OK] {protein_id} -> {out_tsv} ({kept}/{total} linhas mantidas)")
+        print(f"[OK] {protein_id} -> {out_tsv} ({kept}/{total} rows kept)")
 
     cache_path.write_text(json.dumps(cache, indent=2, ensure_ascii=False), encoding="utf-8")
 
