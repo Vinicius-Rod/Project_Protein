@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import argparse
 import json
 import os
@@ -7,13 +8,13 @@ import shutil
 import sys
 import urllib.request
 
-# Evita gerar __pycache__ / arquivos .pyc durante a execução deste script
+# Prevent creating __pycache__ / .pyc files while running this script
 sys.dont_write_bytecode = True
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
 
-def resolver_project_root() -> Path:
+def resolve_project_root() -> Path:
     env_base = os.environ.get("BASE_PROJECT", "").strip()
     if env_base:
         base = Path(env_base).expanduser().resolve()
@@ -27,178 +28,178 @@ def resolver_project_root() -> Path:
     return base
 
 
-PROJECT_ROOT = resolver_project_root()
-UNIPROT_PADRAO = "Q9BRK3"
+PROJECT_ROOT = resolve_project_root()
+DEFAULT_UNIPROT = "Q9BRK3"
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) chikv-ppi-pipeline/1.0"
 
 
-def limpar_pycache(pasta: Path) -> None:
-    pycache_dir = pasta / "__pycache__"
+def clean_pycache(folder: Path) -> None:
+    pycache_dir = folder / "__pycache__"
     if pycache_dir.exists() and pycache_dir.is_dir():
         shutil.rmtree(pycache_dir, ignore_errors=True)
 
 
-def obter_caminho_env(nome_var: str, padrao: Path) -> Path:
-    raw = os.environ.get(nome_var, "").strip().strip('"').strip("'")
+def get_env_path(env_name: str, default: Path) -> Path:
+    raw = os.environ.get(env_name, "").strip().strip('"').strip("'")
     if not raw:
-        return padrao.resolve()
-    caminho = Path(raw).expanduser()
-    if not caminho.is_absolute():
-        caminho = PROJECT_ROOT / caminho
-    return caminho.resolve()
+        return default.resolve()
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+    return path.resolve()
 
 
-def resolver_caminho(caminho_str: str | Path, padrao: Path) -> Path:
-    texto = str(caminho_str).strip().strip('"').strip("'")
-    if not texto:
-        return padrao.resolve()
-    caminho = Path(texto).expanduser()
-    if not caminho.is_absolute():
-        caminho = PROJECT_ROOT / caminho
-    return caminho.resolve()
+def resolve_path(path_str: str | Path, default: Path) -> Path:
+    text = str(path_str).strip().strip('"').strip("'")
+    if not text:
+        return default.resolve()
+    path = Path(text).expanduser()
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+    return path.resolve()
 
 
-def sanitizar_nome(texto: str) -> str:
-    limpo = re.sub(r"[^A-Za-z0-9_-]+", "_", texto.strip())
-    return limpo.strip("_")
+def sanitize_name(text: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", text.strip())
+    return cleaned.strip("_")
 
 
-def parsear_ids(texto_bruto: str) -> list[str]:
+def parse_ids(raw_text: str) -> list[str]:
     ids: list[str] = []
-    vistos: set[str] = set()
+    seen: set[str] = set()
 
-    for linha in texto_bruto.splitlines():
-        sem_comentario = linha.split("#", 1)[0].strip()
-        if not sem_comentario:
+    for line in raw_text.splitlines():
+        without_comment = line.split("#", 1)[0].strip()
+        if not without_comment:
             continue
-        for token in re.split(r"[\s,;]+", sem_comentario):
+        for token in re.split(r"[\s,;]+", without_comment):
             uid = token.strip().upper()
-            if uid and uid not in vistos:
-                vistos.add(uid)
+            if uid and uid not in seen:
+                seen.add(uid)
                 ids.append(uid)
     return ids
 
 
-def carregar_lista_proteinas(arquivo_lista: Path) -> list[str]:
-    if not arquivo_lista.exists():
-        print(f"Aviso: '{arquivo_lista}' não encontrado. Usando padrão [{UNIPROT_PADRAO}].")
-        return [UNIPROT_PADRAO]
-    ids = parsear_ids(arquivo_lista.read_text(encoding="utf-8"))
+def load_protein_list(list_file: Path) -> list[str]:
+    if not list_file.exists():
+        print(f"Warning: '{list_file}' not found. Using default [{DEFAULT_UNIPROT}].")
+        return [DEFAULT_UNIPROT]
+    ids = parse_ids(list_file.read_text(encoding="utf-8"))
     if not ids:
-        print(f"Aviso: '{arquivo_lista}' está vazio. Usando padrão [{UNIPROT_PADRAO}].")
-        return [UNIPROT_PADRAO]
+        print(f"Warning: '{list_file}' is empty. Using default [{DEFAULT_UNIPROT}].")
+        return [DEFAULT_UNIPROT]
     return ids
 
 
-def buscar_json(url: str, timeout: int = 15) -> object:
+def fetch_json(url: str, timeout: int = 15) -> object:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def obter_sigla_proteina(uniprot_id: str) -> str:
+def get_protein_symbol(uniprot_id: str) -> str:
     uid = uniprot_id.strip().upper()
     url = f"https://rest.uniprot.org/uniprotkb/{uid}.json"
     try:
-        dados = buscar_json(url, timeout=15)
-        if isinstance(dados, dict):
-            genes = dados.get("genes") or []
+        data = fetch_json(url, timeout=15)
+        if isinstance(data, dict):
+            genes = data.get("genes") or []
             if genes and isinstance(genes, list):
                 gene_name = (genes[0].get("geneName") or {}).get("value")
                 if gene_name:
-                    sigla = sanitizar_nome(gene_name)
-                    if sigla:
-                        return sigla
+                    symbol = sanitize_name(gene_name)
+                    if symbol:
+                        return symbol
 
-            entry_id = dados.get("uniProtkbId")
+            entry_id = data.get("uniProtkbId")
             if entry_id and isinstance(entry_id, str):
-                sigla = sanitizar_nome(entry_id.split("_")[0])
-                if sigla:
-                    return sigla
+                symbol = sanitize_name(entry_id.split("_")[0])
+                if symbol:
+                    return symbol
     except Exception as exc:
-        print(f"Aviso ao consultar sigla de {uid}: {exc}")
+        print(f"Warning while fetching gene symbol for {uid}: {exc}")
 
     return uid
 
 
-def obter_url_pdb(uniprot_id: str) -> str:
+def get_pdb_url(uniprot_id: str) -> str:
     uid = uniprot_id.strip().upper()
     api_url = f"https://alphafold.ebi.ac.uk/api/prediction/{uid}"
     try:
-        dados = buscar_json(api_url, timeout=15)
-        if isinstance(dados, list) and dados and dados[0].get("pdbUrl"):
-            return dados[0]["pdbUrl"]
+        data = fetch_json(api_url, timeout=15)
+        if isinstance(data, list) and data and data[0].get("pdbUrl"):
+            return data[0]["pdbUrl"]
     except Exception:
         pass
     return f"https://alphafold.ebi.ac.uk/files/AF-{uid}-F1-model_v4.pdb"
 
 
-def baixar_arquivo(url: str, destino: Path, rotulo: str) -> None:
-    print(f"Baixando {rotulo} de {url}...")
+def download_file(url: str, dest: Path, label: str) -> None:
+    print(f"Downloading {label} from {url}...")
     try:
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=30) as resp:
-            destino.write_bytes(resp.read())
-        print(f"{rotulo} salvo em: {destino}")
+            dest.write_bytes(resp.read())
+        print(f"{label} saved to: {dest}")
     except Exception as exc:
-        print(f"Erro ao baixar {rotulo}: {exc}")
+        print(f"Error downloading {label}: {exc}")
 
 
-def processar_proteina(uniprot_id: str, pasta_base: Path) -> None:
+def process_protein(uniprot_id: str, base_dir: Path) -> None:
     uid = uniprot_id.strip().upper()
-    sigla = obter_sigla_proteina(uid)
-    prefixo = f"{sigla}_{uid}"
-    pasta_proteina = pasta_base / prefixo
-    pasta_proteina.mkdir(parents=True, exist_ok=True)
+    symbol = get_protein_symbol(uid)
+    prefix = f"{symbol}_{uid}"
+    protein_dir = base_dir / prefix
+    protein_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"\n--- Processando alvo: {sigla} ({uid}) -> {pasta_proteina} ---")
-    baixar_arquivo(obter_url_pdb(uid), pasta_proteina / f"{prefixo}.pdb", "Modelo PDB")
-    baixar_arquivo(
+    print(f"\n--- Processing target: {symbol} ({uid}) -> {protein_dir} ---")
+    download_file(get_pdb_url(uid), protein_dir / f"{prefix}.pdb", "PDB model")
+    download_file(
         f"https://rest.uniprot.org/uniprotkb/{uid}.fasta",
-        pasta_proteina / f"{prefixo}.fasta",
-        "Sequência FASTA",
+        protein_dir / f"{prefix}.fasta",
+        "FASTA sequence",
     )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Baixa modelos PDB (AlphaFold) e sequências FASTA (UniProt) por proteína."
+        description="Download AlphaFold PDB models and UniProt FASTA sequences per protein."
     )
     parser.add_argument(
-        "proteinas",
+        "proteins",
         nargs="*",
-        help="UniProt IDs avulsos ou separados por vírgula (opcional).",
+        help="Optional standalone or comma-separated UniProt IDs.",
     )
     parser.add_argument(
         "--arquivo",
         type=Path,
         default=None,
-        help="Caminho de um arquivo .txt com UniProt IDs (padrão: PROTEINS_LIST_FILE do ambiente).",
+        help="Path to a .txt file with UniProt IDs (default: PROTEINS_LIST_FILE from environment).",
     )
     args = parser.parse_args()
 
     try:
-        pasta_base = obter_caminho_env("PROT_ARCHIVES", PROJECT_ROOT / "prot_archives")
-        arquivo_lista_padrao = obter_caminho_env(
+        base_dir = get_env_path("PROT_ARCHIVES", PROJECT_ROOT / "prot_archives")
+        default_list_file = get_env_path(
             "PROTEINS_LIST_FILE", PROJECT_ROOT / "project_config" / "proteins_list.txt"
         )
-        pasta_base.mkdir(parents=True, exist_ok=True)
+        base_dir.mkdir(parents=True, exist_ok=True)
 
-        texto_cli = "\n".join(args.proteinas).strip()
+        cli_text = "\n".join(args.proteins).strip()
         if args.arquivo is not None:
-            ids = carregar_lista_proteinas(
-                resolver_caminho(args.arquivo, arquivo_lista_padrao)
+            ids = load_protein_list(
+                resolve_path(args.arquivo, default_list_file)
             )
-        elif texto_cli:
-            ids = parsear_ids(texto_cli) or [UNIPROT_PADRAO]
+        elif cli_text:
+            ids = parse_ids(cli_text) or [DEFAULT_UNIPROT]
         else:
-            ids = carregar_lista_proteinas(arquivo_lista_padrao)
+            ids = load_protein_list(default_list_file)
 
         for uniprot_id in ids:
-            processar_proteina(uniprot_id, pasta_base)
+            process_protein(uniprot_id, base_dir)
     finally:
-        limpar_pycache(SCRIPT_DIR)
-        limpar_pycache(PROJECT_ROOT)
+        clean_pycache(SCRIPT_DIR)
+        clean_pycache(PROJECT_ROOT)
 
 
 if __name__ == "__main__":
