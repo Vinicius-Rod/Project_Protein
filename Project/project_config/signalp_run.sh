@@ -5,7 +5,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-resolver_project_root() {
+resolve_project_root() {
   local base_cand=""
   if [[ -n "${BASE_PROJECT:-}" ]]; then
     base_cand="$BASE_PROJECT"
@@ -22,97 +22,97 @@ resolver_project_root() {
   printf '%s\n' "$base_cand"
 }
 
-PROJECT_ROOT="$(resolver_project_root)"
+PROJECT_ROOT="$(resolve_project_root)"
 
-ARQUIVO_LISTA=""
-ALVOS_CLI=()
+LIST_FILE=""
+CLI_TARGETS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --arquivo)
-      ARQUIVO_LISTA="${2:-}"
+      LIST_FILE="${2:-}"
       shift 2
       ;;
     --arquivo=*)
-      ARQUIVO_LISTA="${1#*=}"
+      LIST_FILE="${1#*=}"
       shift
       ;;
     *)
-      ALVOS_CLI+=("$1")
+      CLI_TARGETS+=("$1")
       shift
       ;;
   esac
 done
 
-PASTA_FASTA="${PROT_ARCHIVES:-$PROJECT_ROOT/prot_archives}"
-BASE_SAIDA="${SIGNALP_OUTPUT:-$PROJECT_ROOT/signalp_archives/signalp6_output}"
-LISTA_PADRAO="${PROTEINS_LIST_FILE:-$PROJECT_ROOT/project_config/proteins_list.txt}"
+FASTA_DIR="${PROT_ARCHIVES:-$PROJECT_ROOT/prot_archives}"
+OUTPUT_BASE="${SIGNALP_OUTPUT:-$PROJECT_ROOT/signalp_archives/signalp6_output}"
+DEFAULT_LIST="${PROTEINS_LIST_FILE:-$PROJECT_ROOT/project_config/proteins_list.txt}"
 
-[[ "$PASTA_FASTA" != /* ]] && PASTA_FASTA="$PROJECT_ROOT/$PASTA_FASTA"
-[[ "$BASE_SAIDA" != /* ]] && BASE_SAIDA="$PROJECT_ROOT/$BASE_SAIDA"
-[[ "$LISTA_PADRAO" != /* ]] && LISTA_PADRAO="$PROJECT_ROOT/$LISTA_PADRAO"
+[[ "$FASTA_DIR" != /* ]] && FASTA_DIR="$PROJECT_ROOT/$FASTA_DIR"
+[[ "$OUTPUT_BASE" != /* ]] && OUTPUT_BASE="$PROJECT_ROOT/$OUTPUT_BASE"
+[[ "$DEFAULT_LIST" != /* ]] && DEFAULT_LIST="$PROJECT_ROOT/$DEFAULT_LIST"
 
-# Resolve lista de alvos (se --arquivo ou argumentos forem passados, filtra estritamente por eles)
-FILTRO_ATIVO=0
-ALVOS_FILTRO=()
+# Resolve target list (if --arquivo or arguments are passed, filter strictly by them)
+FILTER_ACTIVE=0
+FILTER_TARGETS=()
 
-if [[ -n "$ARQUIVO_LISTA" ]]; then
-  FILTRO_ATIVO=1
-  if [[ "$ARQUIVO_LISTA" != /* ]]; then
-    ARQUIVO_LISTA="$PROJECT_ROOT/$ARQUIVO_LISTA"
+if [[ -n "$LIST_FILE" ]]; then
+  FILTER_ACTIVE=1
+  if [[ "$LIST_FILE" != /* ]]; then
+    LIST_FILE="$PROJECT_ROOT/$LIST_FILE"
   fi
-  if [[ -f "$ARQUIVO_LISTA" ]]; then
-    mapfile -t ALVOS_FILTRO < <(
-      python3 - "$ARQUIVO_LISTA" << 'EOF'
+  if [[ -f "$LIST_FILE" ]]; then
+    mapfile -t FILTER_TARGETS < <(
+      python3 - "$LIST_FILE" << 'EOF'
 import re, sys
 from pathlib import Path
 
-texto = Path(sys.argv[1]).read_text(encoding="utf-8")
-vistos = set()
-for linha in texto.splitlines():
-    limpa = linha.split("#", 1)[0].strip()
-    if not limpa:
+text = Path(sys.argv[1]).read_text(encoding="utf-8")
+seen = set()
+for line in text.splitlines():
+    clean = line.split("#", 1)[0].strip()
+    if not clean:
         continue
-    for tok in re.split(r"[\s,;]+", limpa):
+    for tok in re.split(r"[\s,;]+", clean):
         t = tok.strip().upper()
-        if t and t not in vistos:
-            vistos.add(t)
+        if t and t not in seen:
+            seen.add(t)
             print(t)
 EOF
     )
   fi
-elif [[ ${#ALVOS_CLI[@]} -gt 0 ]]; then
-  FILTRO_ATIVO=1
-  mapfile -t ALVOS_FILTRO < <(
-    python3 - "${ALVOS_CLI[@]}" << 'EOF'
+elif [[ ${#CLI_TARGETS[@]} -gt 0 ]]; then
+  FILTER_ACTIVE=1
+  mapfile -t FILTER_TARGETS < <(
+    python3 - "${CLI_TARGETS[@]}" << 'EOF'
 import re, sys
 
-vistos = set()
+seen = set()
 for arg in sys.argv[1:]:
     for tok in re.split(r"[\s,;]+", arg.strip()):
         t = tok.strip().upper()
-        if t and t not in vistos:
-            vistos.add(t)
+        if t and t not in seen:
+            seen.add(t)
             print(t)
 EOF
   )
-elif [[ -f "$LISTA_PADRAO" ]]; then
-  FILTRO_ATIVO=1
-  mapfile -t ALVOS_FILTRO < <(
-    python3 - "$LISTA_PADRAO" << 'EOF'
+elif [[ -f "$DEFAULT_LIST" ]]; then
+  FILTER_ACTIVE=1
+  mapfile -t FILTER_TARGETS < <(
+    python3 - "$DEFAULT_LIST" << 'EOF'
 import re, sys
 from pathlib import Path
 
-texto = Path(sys.argv[1]).read_text(encoding="utf-8")
-vistos = set()
-for linha in texto.splitlines():
-    limpa = linha.split("#", 1)[0].strip()
-    if not limpa:
+text = Path(sys.argv[1]).read_text(encoding="utf-8")
+seen = set()
+for line in text.splitlines():
+    clean = line.split("#", 1)[0].strip()
+    if not clean:
         continue
-    for tok in re.split(r"[\s,;]+", limpa):
+    for tok in re.split(r"[\s,;]+", clean):
         t = tok.strip().upper()
-        if t and t not in vistos:
-            vistos.add(t)
+        if t and t not in seen:
+            seen.add(t)
             print(t)
 EOF
   )
@@ -120,73 +120,73 @@ fi
 
 SIGNALP_BIN="${SIGNALP_BIN:-$HOME/miniconda3/envs/signalp6/bin/signalp6}"
 
-# Usa signalp6 do PATH se o binário do ambiente não existir no caminho padrão
+# Use signalp6 from PATH if the environment binary does not exist at the default path
 if [[ ! -x "$SIGNALP_BIN" ]]; then
   SIGNALP_BIN="signalp6"
 fi
 
 shopt -s nullglob
-candidatos_fasta=("$PASTA_FASTA"/*.fasta "$PASTA_FASTA"/*/*.fasta)
-arquivos_fasta=()
+fasta_candidates=("$FASTA_DIR"/*.fasta "$FASTA_DIR"/*/*.fasta)
+fasta_files=()
 
-if [[ "$FILTRO_ATIVO" -eq 1 && ${#ALVOS_FILTRO[@]} -gt 0 ]]; then
-  for fasta in "${candidatos_fasta[@]}"; do
-    base_sem_ext="$(basename "${fasta%.fasta}")"
-    base_upper="${base_sem_ext^^}"
-    for alvo in "${ALVOS_FILTRO[@]}"; do
-      if [[ "$base_upper" == "$alvo" || "$base_upper" == *"_${alvo}" || "$base_upper" == "${alvo}_"* ]]; then
-        arquivos_fasta+=("$fasta")
+if [[ "$FILTER_ACTIVE" -eq 1 && ${#FILTER_TARGETS[@]} -gt 0 ]]; then
+  for fasta in "${fasta_candidates[@]}"; do
+    base_no_ext="$(basename "${fasta%.fasta}")"
+    base_upper="${base_no_ext^^}"
+    for target in "${FILTER_TARGETS[@]}"; do
+      if [[ "$base_upper" == "$target" || "$base_upper" == *"_${target}" || "$base_upper" == "${target}_"* ]]; then
+        fasta_files+=("$fasta")
         break
       fi
     done
   done
 else
-  arquivos_fasta=("${candidatos_fasta[@]}")
+  fasta_files=("${fasta_candidates[@]}")
 fi
 
-if [[ ${#arquivos_fasta[@]} -eq 0 ]]; then
-  if [[ "$FILTRO_ATIVO" -eq 1 ]]; then
-    echo "Nenhum arquivo .fasta correspondente aos alvos (${ALVOS_FILTRO[*]:-nenhum}) encontrado em: $PASTA_FASTA" >&2
+if [[ ${#fasta_files[@]} -eq 0 ]]; then
+  if [[ "$FILTER_ACTIVE" -eq 1 ]]; then
+    echo "No .fasta file matching targets (${FILTER_TARGETS[*]:-none}) found in: $FASTA_DIR" >&2
   else
-    echo "Nenhum arquivo .fasta encontrado em: $PASTA_FASTA" >&2
+    echo "No .fasta file found in: $FASTA_DIR" >&2
   fi
   exit 1
 fi
 
-for fasta in "${arquivos_fasta[@]}"; do
-  nome_arquivo="$(basename "$fasta")"
-  prot="${nome_arquivo%.fasta}"
+for fasta in "${fasta_files[@]}"; do
+  filename="$(basename "$fasta")"
+  prot="${filename%.fasta}"
 
-  pasta_prot="$BASE_SAIDA/$prot"
-  pasta_temp="$pasta_prot/.tmp_signalp"
+  prot_dir="$OUTPUT_BASE/$prot"
+  temp_dir="$prot_dir/.tmp_signalp"
 
-  rm -rf "$pasta_temp"
-  mkdir -p "$pasta_prot" "$pasta_temp"
+  rm -rf "$temp_dir"
+  mkdir -p "$prot_dir" "$temp_dir"
 
-  echo "=== Processando $prot ($nome_arquivo) ==="
+  echo "=== Processing $prot ($filename) ==="
   "$SIGNALP_BIN" \
     --fastafile "$fasta" \
-    --output_dir "$pasta_temp" \
+    --output_dir "$temp_dir" \
     --organism other \
     --format txt \
     --mode fast
 
-  # Move e renomeia todos os arquivos e subpastas gerados adicionando "<prot>_" na frente
-  for item in "$pasta_temp"/* "$pasta_temp"/.*; do
+  # Move and rename all generated files and subdirectories with "<prot>_" prefix
+  for item in "$temp_dir"/* "$temp_dir"/.*; do
     base_item="$(basename "$item")"
     if [[ "$base_item" == "." || "$base_item" == ".." || ! -e "$item" ]]; then
       continue
     fi
 
     if [[ "$base_item" == "${prot}_"* ]]; then
-      novo_nome="$base_item"
+      new_name="$base_item"
     else
-      novo_nome="${prot}_${base_item}"
+      new_name="${prot}_${base_item}"
     fi
 
-    mv "$item" "$pasta_prot/$novo_nome"
+    mv "$item" "$prot_dir/$new_name"
   done
 
-  rmdir "$pasta_temp"
-  echo "Resultados salvos em: $pasta_prot"
+  rmdir "$temp_dir"
+  echo "Results saved in: $prot_dir"
 done
