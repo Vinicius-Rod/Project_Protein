@@ -77,6 +77,3 @@ for project_dir in \
   "$FOLDSEEK_TMP_DIR"; do
   create_if_missing "$project_dir"
 done
-```[cite: 5]
-
-Which script or `README` section would you like to work on next?
