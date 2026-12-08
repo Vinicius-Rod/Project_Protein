@@ -57,7 +57,7 @@ By default, the scripts read target protein IDs from `project_config/proteins_li
 - **Format and delimiters**: Put one UniProt ID per line (such as `Q9BRK3` or `P19320-2`), or separate multiple IDs with whitespace, commas (`,`), or semicolons (`;`)
 - **Comments and blank lines**: Empty lines are ignored, and anything after `#` on a line is treated as a comment and stripped out.
 
-- ## Pipeline Scripts (Execution Order)
+## Pipeline Scripts (Execution Order)
 
 ### 1. `project_config/path_config.sh`
 Centralizes project paths and creates required directories (`prot_archives`, `signalp_archives`, `deeptmhmm_archives`, `select_domain`, `foldseek_archives`, `results`, `log`, and local database/weight folders)[cite: 5]. It resolves the project root from a passed argument, `BASE_PROJECT`, a default path, or the directory layout, and exports environment variables used across the pipeline.
