@@ -6,6 +6,7 @@ To run this pipeline locally, ensure the following external tools and databases 
 - **Foldseek**: Used in `run_foldseek.sh` (`foldseek easy-search`) for structural similarity searches against local reference databases (such as `afdb_swissprot` and/or `pdb`). Auto-detected in `$HOME/foldseek/bin/foldseek`, `PATH`, or Conda/system paths, and configurable via `FOLDSEEK_BIN`.
 - **SignalP 6.0 (`signalp6`)**: Used in `signalp_run.sh` (`--organism other --format txt --mode fast`) to predict signal peptides and cleavage sites (`*prediction_results.txt`). Defaults to `$HOME/miniconda3/envs/signalp6/bin/signalp6` or `signalp6` on `PATH` (configurable via `SIGNALP_BIN` or `SIGNALP_ENV_BIN`).
 - **PyMOL**: Used in `select_domain.sh` (`pymol -cq`) to crop extracellular structural intervals from input PDB models into `<SAMPLE>_extracellular_<start>-<end>.pdb`. Auto-detected in `PATH`, `$HOME/pymol/pymol`, or Conda environments, and configurable via `PYMOL_BIN`.
+- **Foldseek & Reference Databases**: Used in run_foldseek.sh (foldseek easy-search) for structural similarity searches. The Foldseek binary is auto-detected in $HOME/foldseek/bin/foldseek, PATH, or Conda/system paths (configurable via FOLDSEEK_BIN). Both reference databases must also be downloaded and placed in their expected directories under foldseek_archives (or configured via environment variables): AlphaFold/UniProt Swiss-Prot (afdb_swissprot): foldseek_archives/afdb_swissprot_db/afdb_swissprot (FOLDSEEK_SWISSPROT_DB). PDB (pdb): foldseek_archives/pdb_db/pdb (FOLDSEEK_PDB_DB).
 
 ## Directory Structure
 
