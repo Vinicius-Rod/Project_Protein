@@ -282,4 +282,3 @@ for amostra in "${AMOSTRAS[@]}"; do
 
   echo "[OK] Salvo: $out_tsv ($(wc -l < "$out_tsv") linhas)"
 done
-Se o caminho onde o seu projeto procura o banco local tiver outro nome de pasta (por exemplo, `foldseek_dbs/swissprot` ou similar), basta passar `FOLDSEEK_SWISSPROT_DB_DIR=...` ao rodar. Quer ajustar algum caminho padrão antes de executar?
